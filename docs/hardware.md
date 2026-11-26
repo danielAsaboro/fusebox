@@ -4,17 +4,21 @@
 
 | Part | Rough cost |
 |---|---|
-| Vintage 4–6 plug-fuse panel, Edison base (eBay, salvage) | $35 |
-| 6 Edison plug fuses, any rating, intact | $15 |
+| A board with 6 E26/E27 lamp holders (Edison screw), or a vintage plug-fuse panel | $10–35 |
+| 6 Edison plug fuses, any rating, intact (or any screw-in base that conducts centre to shell) | $15 |
 | 6 warm 3 mm or 5 mm LEDs + 330 Ω resistors (pilot lamps) | $3 |
 | 2-channel relay module, 3.3 V logic, active-high | $7 |
 | Water sensor module with digital output (low when wet) | $4 |
-| 5 V submersible pump + tray of water | $8 |
+| 12 V normally-open solenoid valve, 1/2" (bench stand-in for a motorised main shut-off) + 12 V supply, a bottle and tubing | $15 |
 | Desk lamp on the second relay (low voltage, e.g. a 5 V USB lamp) | $8 |
 | Jumper wire, terminal blocks | $10 |
-| USB speaker + USB microphone (for the voice fuse, later) | $20 |
+| USB microphone (for the voice fuse, once it has speech-to-text) | $10 |
 
-Keep everything low-voltage. The fuse panel carries signals only; nothing connects to mains.
+Keep everything low-voltage. The fuse panel carries signals only; nothing connects to mains or to a home's water supply. This is a bench demonstration, not a safety device.
+
+Plug fuses screw into an Edison base, the same thread as a lamp holder, so ordinary E26/E27 lamp holders on a board make a working panel.
+
+A normally-open valve fails open: if power is lost, water flows. That suits a bench demo. A real shut-off would use a motorised ball valve that holds its position, which is also how `fb-valve` treats the relay: a driver restart never changes it.
 
 ## Pins (BCM numbering)
 
@@ -33,7 +37,7 @@ Keep everything low-voltage. The fuse panel carries signals only; nothing connec
 | Radio pilot lamp | 24 | out | |
 | Weather pilot lamp | 25 | out | |
 | Leak probe | 16 | in, pull-up | low = wet |
-| Pump relay | 20 | out | high = pump on |
+| Shut-off valve relay | 20 | out | high = valve closed (water off) |
 | Lamp relay | 12 | out | high = lamp on |
 
 The single source of truth for these numbers is [src/core/house.c](../src/core/house.c) and [include/house.h](../include/house.h).
