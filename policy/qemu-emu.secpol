@@ -1,0 +1,60 @@
+# Additions for the emulated-Pi QEMU image (tools/fake-rpi-gpio as gpio_t),
+# learned by secpolgenerate while tests/qnx-check.sh ran (2026-11-26).
+# Used with: scripts/qemu-image.sh VM house:qemu-emu.secpol secure
+
+# This represents policy updates for policy id b493b6b8.  It contains the rules
+# representing the result of actions that would have failed with the existing
+# policy.
+
+# There have been one or more uses of secpol_resmgr_attach() that can have
+# permissions set for them in the policy. See the mount_point entries at
+# the end.
+
+# === Rules for type console_t ============
+allow console_t self:ability {
+    channel_connect:gpio_t
+    settypeid:gpio_t
+};
+
+# === Rules for type fusebox_t ============
+allow fusebox_t self:ability {
+    channel_connect:gpio_t
+};
+
+# === Rules for type valve_t ============
+allow valve_t self:ability {
+    channel_connect:gpio_t
+};
+
+# === Mount point permission rules ============
+# These represent uses of secpol_resmgr_attach(). By using mount_point
+# rules you can set the permissions used for these mount points.
+# mount_point ... /dev/console;
+# mount_point ... /dev/pci/server_id_1;
+# mount_point ... /dev/ser1;
+# mount_point ... /dev/ser2;
+# mount_point ... /dev/fsmgr;
+# mount_point ... /dev/fsnotify;
+# mount_point ... /dev/random;
+# mount_point ... /dev/socket/1;
+# mount_point ... /dev/socket/2;
+# mount_point ... /dev/socket/28;
+# mount_point ... /dev/socket/17;
+# mount_point ... /dev/socket/38;
+# mount_point ... /dev/socket/27;
+# mount_point ... /dev/tun;
+# mount_point ... /dev/tap;
+# mount_point ... /dev/vmnet;
+# mount_point ... /;
+# mount_point ... /dev/io-sock/;
+# mount_point ... /dev/bpf;
+# mount_point ... /dev/netmap;
+# mount_point ... /dev/pfil;
+# mount_point ... /dev/pf;
+# mount_point ... /dev/house/panel;
+# mount_point ... /dev/house/valve;
+# mount_point ... /dev/house/leak;
+# mount_point ... /dev/house/lights;
+# mount_point ... /dev/house/voice;
+# mount_point ... /dev/house/zigbee;
+# mount_point ... /dev/house/weather;

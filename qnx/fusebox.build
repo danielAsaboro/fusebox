@@ -1,0 +1,37 @@
+# Fusebox: buildfile fragment for a custom QNX 8.0 boot image on the Pi 5.
+#
+# Merge into the Raspberry Pi 5 BSP buildfile (images/rpi5.build in the
+# BSP), then build the image with mkifs. The fuse box then starts from the
+# image itself, before any shell, with the policy already in the kernel:
+#
+#   mkifs -v rpi5-fusebox.build ifs-rpi5.bin
+#
+# Paths on the left of '=' are inside the image; on the right, on the host.
+# Run `make qnx` first so build/qnx-aarch64le/ exists.
+
+[+script] fusebox-startup = {
+    # The GPIO server first: every pin goes through /dev/gpio/msg.
+    rpi_gpio
+    waitfor /dev/gpio/msg 5
+
+    # The policy goes into procnto before anything in the house runs.
+    secpolpush
+
+    # The panel, born in fusebox_t; it spawns each fuse in its own type.
+    on -T fusebox_t /proc/boot/fuseboxd --bin /proc/boot --log /tmp/fusebox &
+}
+
+[type=link] /proc/boot/secpol.bin = /proc/boot/fusebox-secpol.bin
+/proc/boot/fusebox-secpol.bin = build/qnx-aarch64le/secpol.bin
+
+[perms=0555]
+/proc/boot/fuseboxd   = build/qnx-aarch64le/bin/fuseboxd
+/proc/boot/fbctl      = build/qnx-aarch64le/bin/fbctl
+/proc/boot/fb-valve   = build/qnx-aarch64le/bin/fb-valve
+/proc/boot/fb-leak    = build/qnx-aarch64le/bin/fb-leak
+/proc/boot/fb-lights  = build/qnx-aarch64le/bin/fb-lights
+/proc/boot/fb-voice   = build/qnx-aarch64le/bin/fb-voice
+/proc/boot/fb-zigbee  = build/qnx-aarch64le/bin/fb-zigbee
+/proc/boot/fb-weather = build/qnx-aarch64le/bin/fb-weather
+
+libsecpol.so
