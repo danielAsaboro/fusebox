@@ -1,0 +1,15 @@
+# Weather's route to the network stack on the QEMU image, and nothing else.
+# Learned 2026-11-26 in develop mode: fb-weather (weather_t) failed to use
+# ability channel_connect:io_sock_t. io_sock_t is declared in
+# qemu-system.secpol; on the Pi, use the type the Pi's io-sock runs as.
+# Used with: scripts/qemu-image.sh VM house:qemu-emu.secpol:qemu-net.secpol secure
+
+allow weather_t io_sock_t:channel connect;
+# io-sock asks every socket's owner for network/jailroot (learned the same day).
+allow weather_t self:ability { network/jailroot };
+
+# secpol won't let a type spawn into a type with abilities it lacks itself
+# ("would gain abilities"), so the panel that spawns weather_t holds the same
+# connect. The panel never opens a socket; this is the price of settypeid.
+allow fusebox_t io_sock_t:channel connect;
+allow fusebox_t self:ability { network/jailroot };

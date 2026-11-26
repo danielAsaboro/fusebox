@@ -124,13 +124,16 @@ The Pi build includes QNX's `<sys/rpi_gpio.h>`, from the `rpi-gpio` project ([gi
 [scripts/qnx-make.sh](scripts/qnx-make.sh) runs `make` in the SDP container and retries when the toolchain crashes under Rosetta. On a native Linux x86-64 host, `source qnxsdp-env.sh` and run `make` directly.
 
 ```bash
-VARIANT=emu scripts/qemu-image.sh ~/qnx-sdp/vm-emu-secure house:qemu-emu.secpol:qemu-net.secpol secure   # in the SDP environment
-scripts/qemu-run.py ~/qnx-sdp/vm-emu-secure --cmd 'sh /data/fusebox/qnx-check.sh'
+# in the SDP environment
+VARIANT=emu scripts/qemu-image.sh ~/qnx-sdp/vm-emu-secure house:qemu-emu.secpol:qemu-net.secpol secure
+VARIANT=sim scripts/qemu-image.sh ~/qnx-sdp/vm-secure house:qemu-net.secpol secure
+# on any host with qemu-system-x86_64
+scripts/qemu-run.py ~/qnx-sdp/vm-emu-secure --timeout 1500 --cmd 'sh /data/fusebox/qnx-check.sh'
 ```
 
 The policy argument joins secpol files. `house` is [policy/fusebox.secpol](policy/fusebox.secpol) plus [policy/qemu-system.secpol](policy/qemu-system.secpol), the rules `secpolgenerate` learned for the image's own system services. The other two add more:
 - [policy/qemu-emu.secpol](policy/qemu-emu.secpol): what the stand-in GPIO server needs.
-- [policy/qemu-net.secpol](policy/qemu-net.secpol): Weather's route to the network stack, and nothing else.
+- [policy/qemu-net.secpol](policy/qemu-net.secpol): Weather's route to the network stack, and nothing else. secpol won't let the panel spawn into a type with abilities the panel lacks, so the panel holds the same rule.
 
 `secure` boots with the policy enforced. The learned rules were reviewed so that no fusebox refusal became an allowance.
 
@@ -163,7 +166,9 @@ The host build exists so the logic can be tested without QNX or hardware. It is 
 
 ## Status
 
-**Verified on QNX 8.0 in QEMU** (x86-64, policy enforced in `secure` mode): see [evidence/](evidence/) for the counts and full transcripts.
+**Verified on QNX 8.0 in QEMU** (x86-64, policy enforced in `secure` mode). Transcripts are in [evidence/](evidence/):
+- **Emulated Pi** (the real Pi GPIO code against the stand-in `rpi_gpio`): Fusebox's 63 on-target checks pass.
+- **Simulated room:** its 53 checks pass.
 
 What Fusebox's on-target checks cover:
 - **Types and priorities.** Every fuse comes up in its own secpol type, and `pidin` shows each one at its configured priority.

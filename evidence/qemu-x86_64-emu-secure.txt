@@ -1,0 +1,79 @@
+== QNX shell up
+$ uname -a; sleep 6; sh /data/fusebox/qnx-check.sh
+QNX noname 8.0.0 2026/10/30-09:10:05EDT x86pc x86_64
+== boot
+ok    valve fuse comes up
+ok    leak fuse comes up
+ok    lights fuse comes up
+ok    voice fuse comes up
+ok    radio fuse comes up
+ok    weather fuse comes up
+== priorities (QNX scheduler)
+ok    fuseboxd runs at priority 50
+ok    fb-valve runs at priority 40
+ok    fb-leak runs at priority 39
+ok    fb-lights runs at priority 30
+ok    fb-voice runs at priority 12
+ok    fb-radio runs at priority 11
+ok    fb-weather runs at priority 10
+== security policy, enforced by the kernel
+ok    leak_t may open the valve
+ok    weather_t may not open the valve
+ok    radio_t may not open the valve
+ok    voice_t may not open the valve
+ok    voice_t may open the lights
+ok    weather_t may not open the lights
+ok    weather_t may not open the panel
+ok    weather_t may not register /dev/house/valve (valve: gpio: Operation not permitted)
+ok    rogue weather tried to turn the water on and was refused every time
+ok    voice is refused the water
+ok    water stayed off through all of it
+ok    weather restarts clean
+== the house keeps working
+ok    wet floor shuts the water off
+ok    water can't be turned back on while the floor is wet
+ok    water stays off after the floor dries
+ok    a person turns the water back on
+ok    water back on
+ok    voice drives the lamp
+ok    lamp is on
+== pull a fuse
+ok    voice fuse goes out
+ok    voice process stopped
+ok    water shut off with voice pulled
+ok    voice comes back when reseated
+== crash, hang, spin
+ok    crashed radio gets a new process
+ok    crashed radio restarts
+ok    water shut off while radio is hung
+ok    hung radio killed and restarted
+ok    water shut off while weather spins on every core
+ok    spinning weather killed and restarted
+== the valve driver dies
+ok    valve driver restarted
+ok    water still off after the valve driver restart
+ok    leak rule kept running through it
+== a fuse that keeps failing blows
+ok    radio fuse blows
+ok    water still shut off with a blown fuse
+ok    reseated fuse starts again
+== the panel itself dies
+ok    watchdog restarted the panel
+ok    every fuse adopted, none restarted (valve 3002370 leak 720914 lights 720915 voice 1863706 radio 3584025 weather 2768925 )
+ok    leak rule shut the water off while the panel was down
+ok    restart recorded
+== weather reaches the internet and nothing else
+ok    weather fetched a real forecast (2% chance of rain)
+== the GPIO server itself dies (emulated Pi)
+ok    no fuse is mistaken for pulled while GPIO is down
+ok    GPIO server back with the room as it was
+ok    water still off after the GPIO restart
+ok    water back on after the GPIO restart
+ok    valve fuse still ok after GPIO restart
+ok    leak fuse still ok after GPIO restart
+ok    lights fuse still ok after GPIO restart
+ok    voice fuse still ok after GPIO restart
+ok    radio fuse still ok after GPIO restart
+ok    weather fuse still ok after GPIO restart
+qnx-check: 63 passed, 0 failed
+[rc=0]

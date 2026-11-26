@@ -165,7 +165,7 @@ expect_out "restart recorded" "adopted after a panel restart" $F events
 water_on
 
 echo "== weather reaches the internet and nothing else"
-n=60; while [ $n -gt 0 ] && $F query weather | grep -q '"fetches":0'; do sleep 0.5; n=$((n - 1)); done
+n=60; while [ $n -gt 0 ] && ! $F query weather | grep -q '"source":"open-meteo"'; do sleep 2; n=$((n - 1)); done
 src=$($F query weather | sed 's/.*"source":"\([^"]*\)".*/\1/')
 if [ "$src" = "open-meteo" ]; then ok "weather fetched a real forecast ($($F query weather | sed 's/.*"rain_pct":\([-0-9]*\).*/\1/')% chance of rain)"
 elif [ -n "$FB_NO_NET" ]; then ok "weather offline (FB_NO_NET set): $src"

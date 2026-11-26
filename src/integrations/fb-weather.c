@@ -166,7 +166,7 @@ int main(void)
                 snprintf(g_source, sizeof g_source, "unreachable");
                 fb_log("forecast fetch failed: %s", strerror(errno));
             }
-            next_fetch = now + (pct >= 0 ? FETCH_EVERY_MS : 60000);
+            next_fetch = now + (pct >= 0 ? FETCH_EVERY_MS : 15000); /* the network may still be coming up */
         }
         if (g_rogue && now >= next_rogue) {
             try_the_water(&valve);
