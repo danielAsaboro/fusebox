@@ -45,7 +45,7 @@ mkdir -p "$VM/local/snippets"
     echo 'START_P(gpio_t) /data/fusebox/fake-rpi-gpio > /tmp/fusebox/gpio.out 2>&1 &'
     echo 'waitfor /dev/gpio/msg 10'
   fi
-  echo 'START_P(fusebox_t) /data/fusebox/fuseboxd --bin /data/fusebox --log /tmp/fusebox > /tmp/fusebox/fuseboxd.out 2>&1 &'
+  echo 'START_P(fusebox_t) /data/fusebox/fuseboxd --respawn --bin /data/fusebox --log /tmp/fusebox > /tmp/fusebox/fuseboxd.out 2>&1 &'
 } > "$VM/local/snippets/post_start.custom"
 
 cd "$VM"

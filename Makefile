@@ -83,6 +83,7 @@ ifeq ($(SECPOL),1)
 QFLAGS  += -DFB_SECPOL
 QLIBS   := -lsecpol
 endif
+QLIBS   += -lsocket   # fb-weather: QNX keeps sockets in libsocket
 QNX_OBJ := $(patsubst src/%.c,$(QB)/obj/%.o,$(QNX_SRC))
 
 qnx: $(addprefix $(QB)/bin/,$(PROGS)) $(QB)/secpol.bin $(QB)/bin/house.conf $(QEXTRA)

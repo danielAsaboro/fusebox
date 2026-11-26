@@ -65,7 +65,7 @@
   .rivet.l { left: 18px; } .rivet.r { right: 18px; }
   .maker {
     position: absolute; top: 18px; left: 0; right: 0; text-align: center;
-    font: 600 11px/1 var(--mono); letter-spacing: .32em; color: rgba(232,225,210,.38);
+    font: 600 12px/1 var(--mono); color: rgba(232,225,210,.38);
   }
   .grid {
     display: grid;
@@ -111,8 +111,8 @@
     background: linear-gradient(#d9cfb8, #c4b99e);
     color: #2b2519; box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 2px 0 rgba(0,0,0,.35);
   }
-  .plate .name { font: 700 12px/1.1 var(--mono); letter-spacing: .18em; text-transform: uppercase; }
-  .plate .state { font: 11px/1.2 var(--mono); color: #6b604a; margin-top: 3px; min-height: 13px; }
+  .plate .name { font: 700 13px/1.1 var(--mono); }
+  .plate .state { font-weight: 400; color: #6b604a; }
   .blown .plate .state { color: #a23a1e; }
 
   .faults { display: flex; gap: 6px; opacity: 0; transition: opacity .15s; }
@@ -138,16 +138,18 @@
   button.thing:hover { background: rgba(255,255,255,.06); }
   button.thing:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
   .thing svg { width: 64px; height: 64px; }
-  .thing .label { font: 12px/1 var(--mono); color: var(--muted); letter-spacing: .08em; }
+  .thing .label { font: 12px/1 var(--mono); color: var(--muted); }
   .thing.on .label { color: var(--ink); }
 
   .bulb-glow { opacity: 0; transition: opacity .3s; }
   .lamp.on .bulb-glow { opacity: 1; }
   .lamp.on .bulb { fill: #ffe2a3; }
-  .impeller { transform-origin: 32px 34px; }
-  .pump.on .impeller { animation: spin .6s linear infinite; }
-  .pump.on .housing { stroke: var(--wet); }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  .handle { transform-origin: 32px 26px; transition: transform .4s cubic-bezier(.3,.7,.2,1); }
+  .valve.shut .handle { transform: rotate(90deg); }
+  .valve.shut .body { stroke: var(--spark); }
+  .valve .water { stroke: var(--wet); transition: opacity .3s; }
+  .valve.shut .water { opacity: 0; }
+  button.valve:disabled { cursor: default; }
   .puddle { opacity: 0; transform-origin: 32px 46px; transform: scale(.4); transition: all .35s; }
   .floor.on .puddle { opacity: 1; transform: scale(1); }
   .floor.on .label { color: var(--wet); }
@@ -196,7 +198,7 @@
 <body>
 <main>
   <section class="cabinet" aria-label="Fuse panel">
-    <div class="maker">FUSEBOX</div>
+    <div class="maker">Fusebox</div>
     <div class="grid" id="grid"></div>
     <span class="rivet l"></span><span class="rivet r"></span>
   </section>
@@ -212,17 +214,16 @@
         </svg>
         <span class="label" id="floor-label">dry</span>
       </button>
-      <div class="thing pump" id="pump">
+      <button class="thing valve" id="valve" disabled aria-label="Main water valve">
         <svg viewBox="0 0 64 64" aria-hidden="true">
-          <circle class="housing" cx="32" cy="34" r="18" fill="none" stroke="#7c7565" stroke-width="2.5"/>
-          <g class="impeller" stroke="#cfc7b4" stroke-width="2.5" stroke-linecap="round">
-            <path d="M32 34V22"/><path d="M32 34l10.4 6"/><path d="M32 34l-10.4 6"/>
-          </g>
-          <circle cx="32" cy="34" r="3" fill="#cfc7b4"/>
-          <path d="M50 34h8" stroke="#7c7565" stroke-width="4" stroke-linecap="round"/>
+          <path class="water" d="M4 40h56" stroke-width="6" stroke-linecap="round" opacity=".55"/>
+          <path d="M4 40h18M42 40h18" stroke="#7c7565" stroke-width="8" stroke-linecap="round" fill="none"/>
+          <circle class="body" cx="32" cy="40" r="11" fill="#2b2720" stroke="#cfc7b4" stroke-width="2.5"/>
+          <path d="M32 29v-3" stroke="#cfc7b4" stroke-width="3"/>
+          <g class="handle"><path d="M18 26h28" stroke="#c0392b" stroke-width="5" stroke-linecap="round"/></g>
         </svg>
-        <span class="label" id="pump-label">pump off</span>
-      </div>
+        <span class="label" id="valve-label">water on</span>
+      </button>
       <div class="thing lamp" id="lamp">
         <svg viewBox="0 0 64 64" aria-hidden="true">
           <circle class="bulb-glow" cx="32" cy="26" r="24" fill="url(#bulbGlow)"/>
@@ -266,7 +267,7 @@
           </radialGradient>
         </defs>
 </svg>
-<div class="offline" id="offline">fuseboxd is not answering</div>
+<div class="offline" id="offline">The panel is restarting. The fuses keep running.</div>
 
 <template id="fuse-tpl">
   <div class="fuse">
@@ -300,11 +301,12 @@
         </g>
       </svg>
     </button>
-    <div class="plate"><div class="name"></div><div class="state"></div></div>
+    <div class="plate"><span class="name"></span><span class="state"></span></div>
     <div class="faults">
       <button data-mode="crash">crash</button>
       <button data-mode="hang">hang</button>
       <button data-mode="spin">spin</button>
+      <button data-mode="rogue" hidden>rogue</button>
     </div>
   </div>
 </template>
@@ -327,6 +329,7 @@ function makeFuse(f) {
     el.classList.toggle("out", pulling); /* the hand moves before the panel notices */
     act([pulling ? "pull" : "insert", f.name]);
   });
+  if (f.name === "weather") el.querySelector('[data-mode="rogue"]').hidden = false;
   el.querySelectorAll(".faults button").forEach((b) =>
     b.addEventListener("click", () => act(["fault", f.name, b.dataset.mode])));
   grid.appendChild(el);
@@ -336,7 +339,7 @@ function makeFuse(f) {
 
 function stateText(f) {
   if (!f.inserted) return "out";
-  if (f.state === "ok") return f.restarts ? `ok · ${f.restarts} restart${f.restarts > 1 ? "s" : ""}` : "ok";
+  if (f.state === "ok") return f.restarts ? `${f.restarts}×` : "";
   return f.state;
 }
 
@@ -347,14 +350,19 @@ function render(s) {
     el.classList.toggle("out", !f.inserted);
     if (f.inserted) el.classList.add(f.state === "out" ? "starting" : f.state);
     el.querySelector(".socket").setAttribute("aria-label",
-      `${f.label} fuse, ${stateText(f)}. ${f.inserted ? "Unscrew" : "Screw in"}`);
-    el.querySelector(".state").textContent = stateText(f);
+      `${f.label} fuse, ${f.inserted ? f.state : "out"}${f.restarts ? `, ${f.restarts} restarts` : ""}. ${f.inserted ? "Unscrew" : "Screw in"}`);
+    const st = stateText(f);
+    el.querySelector(".state").textContent = st ? ` · ${st}` : "";
   }
   wet = s.room.wet;
   document.getElementById("floor").classList.toggle("on", wet);
   document.getElementById("floor-label").textContent = wet ? "wet" : "dry";
-  document.getElementById("pump").classList.toggle("on", s.room.pump);
-  document.getElementById("pump-label").textContent = s.room.pump ? "pump on" : "pump off";
+  const valve = document.getElementById("valve");
+  valve.classList.toggle("shut", s.room.shutoff);
+  valve.disabled = !(s.room.shutoff && !wet);
+  valve.setAttribute("aria-label", s.room.shutoff ? (wet ? "Water off: the floor is wet" : "Water off. Turn it back on") : "Water on");
+  document.getElementById("valve-label").textContent =
+    s.room.shutoff ? (wet ? "water off" : "turn water on") : "water on";
   document.getElementById("lamp").classList.toggle("on", s.room.lamp);
   document.getElementById("lamp-label").textContent = s.room.lamp ? "lamp on" : "lamp off";
 
@@ -363,7 +371,7 @@ function render(s) {
     const m = line.match(/^(\S+) (\w+): (.*)$/);
     if (!m) return `<div>${esc(line)}</div>`;
     const cls = /crash|hung|blown|refus|never|vanish/.test(m[3]) ? "bad"
-              : /running|fuse in/.test(m[3]) ? "good" : "";
+              : /running|fuse in|adopted|turned back on/.test(m[3]) ? "good" : "";
     return `<div><span class="t">${m[1]}</span><span class="f">${m[2]}</span><span class="${cls}">${esc(m[3])}</span></div>`;
   }).join("");
   if (log.dataset.html !== html) { log.innerHTML = html; log.dataset.html = html; }
@@ -384,6 +392,7 @@ async function poll() {
 }
 
 document.getElementById("floor").addEventListener("click", () => act(["leak", wet ? "dry" : "wet"]));
+document.getElementById("valve").addEventListener("click", () => act(["reopen"]));
 
 document.getElementById("say").addEventListener("submit", async (e) => {
   e.preventDefault();

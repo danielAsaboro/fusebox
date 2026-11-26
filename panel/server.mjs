@@ -1,8 +1,11 @@
-// Virtual fuse panel: the physical fuse box, on a screen, for development
-// and for people without the hardware. It starts a real fuseboxd in its own
-// room and drives it only through fbctl, the same tool you'd use on the Pi.
+// Virtual fuse panel: the physical fuse box, on a screen. It drives the
+// house only through fbctl, the same tool you'd use on the Pi.
 //
 //   node panel/server.mjs [--bin build/host/bin] [--port 5730]
+//       starts a host-build fuseboxd in its own room (no QNX)
+//   node panel/server.mjs --remote "ssh -p 2222 root@localhost /data/fusebox/fbctl"
+//       drives a fuse box that is already running on QNX (QEMU or the Pi):
+//       every fbctl call runs there, over ssh
 import { execFile, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
@@ -23,22 +26,34 @@ const env = {
   ...process.env,
   FB_ROOT: root,
   FB_POLICY: resolve(here, "..", "policy", "fusebox.secpol"),
+  FB_WEATHER_OFFLINE: process.env.FB_WEATHER_OFFLINE || "0",
 };
 
-mkdirSync(root, { recursive: true });
-const house = spawn(join(bin, "fuseboxd"), [], { env, stdio: ["ignore", "inherit", "inherit"] });
-house.on("exit", (code, sig) => {
-  console.error(`fuseboxd exited (${sig || code}); stopping the panel`);
-  process.exit(1);
-});
-const stop = () => { house.kill("SIGTERM"); setTimeout(() => process.exit(0), 400); };
-process.on("SIGINT", stop);
-process.on("SIGTERM", stop);
-
-const fbctl = (...a) =>
-  new Promise((ok) =>
-    execFile(join(bin, "fbctl"), a, { env, timeout: 5000 }, (err, stdout, stderr) =>
-      ok({ code: err ? err.code ?? 1 : 0, out: stdout.trim(), err: stderr.trim() })));
+const remote = opt("--remote", "");
+let fbctl;
+if (remote) {
+  // Each argument is quoted for the remote shell; allowed() below keeps them tame.
+  const [cmd, ...pre] = remote.split(" ").filter(Boolean);
+  const q = (x) => `'${String(x).replace(/'/g, "'\\''")}'`;
+  fbctl = (...a) =>
+    new Promise((ok) =>
+      execFile(cmd, [...pre.slice(0, -1), `${pre.at(-1)} ${a.map(q).join(" ")}`], { timeout: 8000 },
+        (err, stdout, stderr) => ok({ code: err ? err.code ?? 1 : 0, out: stdout.trim(), err: stderr.trim() })));
+} else {
+  mkdirSync(root, { recursive: true });
+  const house = spawn(join(bin, "fuseboxd"), ["--respawn"], { env, stdio: ["ignore", "inherit", "inherit"] });
+  house.on("exit", (code, sig) => {
+    console.error(`fuseboxd exited (${sig || code}); stopping the panel`);
+    process.exit(1);
+  });
+  const stop = () => { house.kill("SIGTERM"); setTimeout(() => process.exit(0), 400); };
+  process.on("SIGINT", stop);
+  process.on("SIGTERM", stop);
+  fbctl = (...a) =>
+    new Promise((ok) =>
+      execFile(join(bin, "fbctl"), a, { env, timeout: 5000 }, (err, stdout, stderr) =>
+        ok({ code: err ? err.code ?? 1 : 0, out: stdout.trim(), err: stderr.trim() })));
+}
 
 const FUSES = ["valve", "leak", "lights", "voice", "radio", "weather"];
 const allowed = (a) => {
@@ -46,6 +61,8 @@ const allowed = (a) => {
   if ((cmd === "pull" || cmd === "insert") && FUSES.includes(x) && a.length === 2) return true;
   if (cmd === "leak" && (x === "wet" || x === "dry") && a.length === 2) return true;
   if (cmd === "fault" && FUSES.includes(x) && ["crash", "hang", "spin"].includes(y)) return true;
+  if (cmd === "fault" && x === "weather" && y === "rogue") return true;
+  if (cmd === "reopen" && a.length === 1) return true;
   if (cmd === "say" && typeof x === "string" && x.length < 200 && a.length === 2) return true;
   if (cmd === "query" && FUSES.includes(x) && a.length === 2) return true;
   return false;

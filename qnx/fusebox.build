@@ -10,23 +10,31 @@
 # Run `make qnx` first so build/qnx-aarch64le/ exists.
 
 [+script] fusebox-startup = {
-    # The GPIO server first: every pin goes through /dev/gpio/msg.
-    rpi_gpio
-    waitfor /dev/gpio/msg 5
-
     # The policy goes into procnto before anything in the house runs.
     secpolpush
 
+    # The GPIO server, in the one type the drivers may message (gpio_t).
+    # Started any other way, secpol refuses every pin the drivers touch.
+    on -T gpio_t rpi_gpio
+    waitfor /dev/gpio/msg 5
+
     # The panel, born in fusebox_t; it spawns each fuse in its own type.
-    on -T fusebox_t /proc/boot/fuseboxd --bin /proc/boot --log /tmp/fusebox &
+    # --respawn keeps a watchdog that restarts the panel if it dies; the
+    # new panel adopts the fuses that kept running.
+    on -T fusebox_t /proc/boot/fuseboxd --respawn --bin /proc/boot --log /tmp/fusebox &
 }
 
+# The policy compiled here must be fusebox.secpol merged with the system
+# rules secpolgenerate learns on the Pi image itself (io-sock, devb, devc,
+# ...), the way policy/qemu-system.secpol was learned for QEMU. The
+# fusebox rules alone would refuse the Pi's own services under secure boot.
 [type=link] /proc/boot/secpol.bin = /proc/boot/fusebox-secpol.bin
 /proc/boot/fusebox-secpol.bin = build/qnx-aarch64le/secpol.bin
 
 [perms=0555]
 /proc/boot/fuseboxd   = build/qnx-aarch64le/bin/fuseboxd
 /proc/boot/fbctl      = build/qnx-aarch64le/bin/fbctl
+/proc/boot/house.conf = build/qnx-aarch64le/bin/house.conf
 /proc/boot/fb-valve   = build/qnx-aarch64le/bin/fb-valve
 /proc/boot/fb-leak    = build/qnx-aarch64le/bin/fb-leak
 /proc/boot/fb-lights  = build/qnx-aarch64le/bin/fb-lights
