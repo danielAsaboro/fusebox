@@ -61,7 +61,7 @@ allow console_t self:ability {
     map_fixed
     xprocess_query:20-22,24-25,29-30,33-34,37-38,43-44,47-48
     channel_connect:fusebox_t,voice_t,devb_t,pipe_t
-    settypeid:leak_t,voice_t,zigbee_t,weather_t
+    settypeid:leak_t,voice_t,radio_t,weather_t
 };
 
 # === Rules for type default ============
@@ -245,8 +245,8 @@ allow fsevmgr_t__run self:ability {
 
 # === Rules for type fusebox_t ============
 allow fusebox_t self:ability {
-    channel_connect:valve_t,leak_t,lights_t,voice_t,zigbee_t,weather_t
-    settypeid:valve_t,leak_t,lights_t,voice_t,zigbee_t,weather_t
+    channel_connect:valve_t,leak_t,lights_t,voice_t,radio_t,weather_t
+    settypeid:valve_t,leak_t,lights_t,voice_t,radio_t,weather_t
 };
 
 # === Rules for type io_sock_t ============
@@ -487,5 +487,5 @@ allow voice_t self:ability {
 # mount_point ... /dev/house/leak;
 # mount_point ... /dev/house/lights;
 # mount_point ... /dev/house/voice;
-# mount_point ... /dev/house/zigbee;
+# mount_point ... /dev/house/radio;
 # mount_point ... /dev/house/weather;

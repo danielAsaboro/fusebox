@@ -65,11 +65,11 @@ static void test_house_policy(void)
         CHECK(policy_may_connect(&p, "fusebox_t", house_fuses[i].type));
 
     /* What it must refuse. */
-    const char *outsiders[] = { "weather_t", "zigbee_t", "voice_t", "lights_t", "fbctl_t" };
+    const char *outsiders[] = { "weather_t", "radio_t", "voice_t", "lights_t", "fbctl_t" };
     for (size_t i = 0; i < sizeof outsiders / sizeof *outsiders; i++)
         CHECK(!policy_may_connect(&p, outsiders[i], "valve_t"));
     CHECK(!policy_may_connect(&p, "weather_t", "lights_t"));
-    CHECK(!policy_may_connect(&p, "zigbee_t", "lights_t"));
+    CHECK(!policy_may_connect(&p, "radio_t", "lights_t"));
     CHECK(!policy_may_connect(&p, "weather_t", "fusebox_t"));
     CHECK(!policy_may_connect(&p, "leak_t", "lights_t"));
     CHECK(!policy_may_connect(&p, "weather_t", "gpio_t"));

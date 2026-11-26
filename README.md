@@ -17,7 +17,7 @@ The panel runs a real `fuseboxd` with all six fuses behind it.
 - Click the water drop to wet or dry the floor.
 - Type "lights on" to talk to the voice fuse.
 
-From a shell, with `FB_ROOT=/tmp/fusebox-panel`, the same controls are `fbctl status`, `fbctl pull voice`, `fbctl leak wet`, `fbctl fault zigbee hang`, `fbctl say lights off` and `fbctl events`.
+From a shell, with `FB_ROOT=/tmp/fusebox-panel`, the same controls are `fbctl status`, `fbctl pull voice`, `fbctl leak wet`, `fbctl fault radio hang`, `fbctl say lights off` and `fbctl events`.
 
 ## The house
 
@@ -27,7 +27,7 @@ From a shell, with `FB_ROOT=/tmp/fusebox-panel`, the same controls are `fbctl st
 | Leak | `fb-leak`, rule: pump runs while the floor is wet | `leak_t` | 39 | valve |
 | Lights | `fb-lights`, driver: lamp relay | `lights_t` | 30 | GPIO |
 | Voice | `fb-voice`, spoken commands | `voice_t` | 12 | lights |
-| Zigbee | `fb-zigbee`, radio integration (simulated) | `zigbee_t` | 11 | nothing |
+| Radio | `fb-radio`, radio integration (simulated) | `radio_t` | 11 | nothing |
 | Weather | `fb-weather`, a cloud integration that keeps trying to run the pump | `weather_t` | 10 | nothing |
 
 `fuseboxd` is the panel itself, running as `fusebox_t` at priority 50. It:
@@ -105,11 +105,11 @@ The host build exists so the logic can be tested without hardware, and it is not
 
 What the checks cover:
 - Every fuse comes up in its own secpol type, and `pidin` shows each one at its configured priority: 50r, 40r, 39r, 30r, 12r, 11r and 10r.
-- The kernel lets `leak_t` open the valve and `voice_t` open the lights. It refuses `weather_t`, `zigbee_t` and `voice_t` at the valve, and `weather_t` at the lights, the panel and the GPIO server. A `weather_t` copy of the valve driver can't take over its path.
+- The kernel lets `leak_t` open the valve and `voice_t` open the lights. It refuses `weather_t`, `radio_t` and `voice_t` at the valve, and `weather_t` at the lights, the panel and the GPIO server. A `weather_t` copy of the valve driver can't take over its path.
 - Weather's attempts to run the pump are refused every time, and so is "run the pump" said to Voice.
 - The leak rule keeps the pump running through each of these:
   - Voice pulled;
-  - Zigbee hung;
+  - Radio hung;
   - Weather spinning on every core;
   - the valve driver killed (its restart turns the pump back on, and the leak rule never restarts);
   - a blown fuse.
@@ -123,4 +123,4 @@ What the checks cover:
 **Not yet verified (needs the Pi 5):**
 - The real GPIO server: whether `rpi_gpio` on the Quick Start image answers exactly as the stand-in does, its secpol type (written as `gpio_t`), and RP1 pull-ups.
 - The wiring, and the Pi's own learned system policy.
-- Zigbee and Weather are simulated. The Voice fuse takes text, and there is no speech-to-text front end yet.
+- Radio and Weather are simulated. The Voice fuse takes text, and there is no speech-to-text front end yet.

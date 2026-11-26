@@ -20,7 +20,7 @@ type valve_t;     # fb-valve: owns the leak probe and the pump relay
 type leak_t;      # fb-leak: the rule that runs the pump when the floor is wet
 type lights_t;    # fb-lights: owns the lamp relay
 type voice_t;     # fb-voice: spoken commands
-type zigbee_t;    # fb-zigbee: the radio integration
+type radio_t;    # fb-radio: the radio integration
 type weather_t;   # fb-weather: a cloud integration; trusted with nothing
 type gpio_t;      # the Pi's GPIO server (rpi_gpio); replace with the type your image gives it
 
@@ -30,7 +30,7 @@ allow_attach valve_t   /dev/house/valve;
 allow_attach leak_t    /dev/house/leak;
 allow_attach lights_t  /dev/house/lights;
 allow_attach voice_t   /dev/house/voice;
-allow_attach zigbee_t  /dev/house/zigbee;
+allow_attach radio_t  /dev/house/radio;
 allow_attach weather_t /dev/house/weather;
 allow_attach gpio_t    /dev/gpio/msg;      # the Pi's GPIO server (or tools/fake-rpi-gpio)
 
@@ -39,13 +39,13 @@ derive_type fusebox_t valve   valve_t;
 derive_type fusebox_t leak    leak_t;
 derive_type fusebox_t lights  lights_t;
 derive_type fusebox_t voice   voice_t;
-derive_type fusebox_t zigbee  zigbee_t;
+derive_type fusebox_t radio  radio_t;
 derive_type fusebox_t weather weather_t;
 
 allow fusebox_t self:ability {
     nonroot
     spawn
-    settypeid:valve_t,leak_t,lights_t,voice_t,zigbee_t,weather_t
+    settypeid:valve_t,leak_t,lights_t,voice_t,radio_t,weather_t
     priority:1-63
 };
 
@@ -54,7 +54,7 @@ allow valve_t   self:ability { nonroot priority:1-40 };
 allow leak_t    self:ability { nonroot priority:1-39 };
 allow lights_t  self:ability { nonroot priority:1-30 };
 allow voice_t   self:ability { nonroot priority:1-12 };
-allow zigbee_t  self:ability { nonroot priority:1-11 };
+allow radio_t  self:ability { nonroot priority:1-11 };
 allow weather_t self:ability { nonroot priority:1-10 };
 
 # -- Who may message whom ---------------------------------------------------
@@ -63,7 +63,7 @@ allow fusebox_t valve_t:channel connect;
 allow fusebox_t leak_t:channel connect;
 allow fusebox_t lights_t:channel connect;
 allow fusebox_t voice_t:channel connect;
-allow fusebox_t zigbee_t:channel connect;
+allow fusebox_t radio_t:channel connect;
 allow fusebox_t weather_t:channel connect;
 
 # The command line talks to the panel, and speaks to the voice fuse.
@@ -79,5 +79,5 @@ allow fusebox_t gpio_t:channel connect;
 allow valve_t   gpio_t:channel connect;
 allow lights_t  gpio_t:channel connect;
 
-# Nothing here lets weather_t or zigbee_t reach the valve, the lamp or the
+# Nothing here lets weather_t or radio_t reach the valve, the lamp or the
 # pins. Their open() of /dev/house/valve fails, however they are written.

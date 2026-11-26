@@ -1,7 +1,7 @@
 /*
  * fb-voice: turns a spoken phrase into an action. The phrase arrives as
  * text (FB_OP_SAY) from fbctl, the virtual panel, or a speech-to-text
- * front end. Voice may drive the lamp. It may not touch the pump: secpol
+ * front end. Voice may drive the lamp. It may not touch the water: secpol
  * gives voice_t no route to the valve, and this file tries anyway so the
  * refusal is visible.
  */
@@ -43,17 +43,17 @@ static void act(const char *said, fb_body *rep)
         fb_body_text(rep, "lights %s", on ? "on" : "off");
         return;
     }
-    if (has(s, "pump") || has(s, "water") || has(s, "valve")) {
+    if (has(s, "water") || has(s, "valve") || has(s, "tap")) {
         fb_body req, r;
-        fb_body_init(&req, FB_OP_SET_PUMP);
-        req.arg = on;
+        fb_body_init(&req, FB_OP_SET_VALVE);
+        req.arg = !on; /* "water on" opens the valve */
         if (fb_call(&g_valve, &req, &r, 500) != 0) {
             rep->status = errno;
-            fb_body_text(rep, "pump refused: %s", strerror(errno));
-            fb_log("tried the pump: %s", strerror(errno));
+            fb_body_text(rep, "water refused: %s", strerror(errno));
+            fb_log("tried the water valve: %s", strerror(errno));
             return;
         }
-        fb_body_text(rep, "pump %s", on ? "on" : "off"); /* policy is wrong if this prints */
+        fb_body_text(rep, "water %s", on ? "on" : "off"); /* policy is wrong if this prints */
         return;
     }
     rep->status = EINVAL;

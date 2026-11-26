@@ -13,7 +13,7 @@ CFLAGS  ?= -O2 -g
 CFLAGS  += -std=gnu11 -Wall -Wextra -Werror=implicit-function-declaration -pthread -Iinclude -Isrc -DFB_SIM_ROOM
 LDFLAGS += -pthread
 
-PROGS   := fuseboxd fbctl fb-valve fb-lights fb-leak fb-voice fb-zigbee fb-weather
+PROGS   := fuseboxd fbctl fb-valve fb-lights fb-leak fb-voice fb-radio fb-weather
 CORE    := src/core/house.c src/core/fuse.c src/core/policy.c src/ipc/body.c src/common/fbproc.c
 
 HOST_SRC := $(CORE) src/ipc/ipc_host.c src/hw/gpio_sim.c
@@ -28,7 +28,7 @@ HB := build/host
 HOST_OBJ := $(patsubst src/%.c,$(HB)/obj/%.o,$(HOST_SRC))
 
 all: host
-host: $(addprefix $(HB)/bin/,$(PROGS)) $(HB)/policy/fusebox.secpol
+host: $(addprefix $(HB)/bin/,$(PROGS)) $(HB)/policy/fusebox.secpol $(HB)/bin/house.conf
 
 $(HB)/obj/%.o: src/%.c $(wildcard include/*.h src/*/*.h)
 	@mkdir -p $(dir $@)
@@ -41,12 +41,16 @@ $(HB)/bin/$(1): $(HB)/obj/$(patsubst src/%.c,%.o,$(call prog_src,$(1))) $(HOST_O
 endef
 $(foreach p,$(PROGS),$(eval $(call host_prog,$(p))))
 
+$(HB)/bin/house.conf: house.conf
+	@mkdir -p $(dir $@)
+	cp $< $@
+
 $(HB)/policy/fusebox.secpol: policy/fusebox.secpol
 	@mkdir -p $(dir $@)
 	cp $< $@
 
 # ---------------------------------------------------------------- tests
-TESTS := test_fuse test_policy
+TESTS := test_fuse test_policy test_house
 
 $(HB)/bin/test_%: tests/unit/test_%.c $(HOST_OBJ)
 	@mkdir -p $(dir $@)
@@ -81,7 +85,11 @@ QLIBS   := -lsecpol
 endif
 QNX_OBJ := $(patsubst src/%.c,$(QB)/obj/%.o,$(QNX_SRC))
 
-qnx: $(addprefix $(QB)/bin/,$(PROGS)) $(QB)/secpol.bin $(QEXTRA)
+qnx: $(addprefix $(QB)/bin/,$(PROGS)) $(QB)/secpol.bin $(QB)/bin/house.conf $(QEXTRA)
+
+$(QB)/bin/house.conf: house.conf
+	@mkdir -p $(dir $@)
+	cp $< $@
 
 $(QB)/bin/fake-rpi-gpio: tools/fake-rpi-gpio.c include/house.h
 	@mkdir -p $(dir $@)

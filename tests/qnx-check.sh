@@ -35,12 +35,12 @@ until_room() {  # until_room PATTERN [tries]
 alive() { kill -0 "$1" 2>/dev/null; }
 
 echo "== boot"
-for f in valve leak lights voice zigbee weather; do
+for f in valve leak lights voice radio weather; do
     expect "$f fuse comes up" $F wait $f ok 20000
 done
 
 echo "== priorities (QNX scheduler)"
-for pair in fuseboxd:50 fb-valve:40 fb-leak:39 fb-lights:30 fb-voice:12 fb-zigbee:11 fb-weather:10; do
+for pair in fuseboxd:50 fb-valve:40 fb-leak:39 fb-lights:30 fb-voice:12 fb-radio:11 fb-weather:10; do
     prog=${pair%%:*}; prio=${pair##*:}
     expect_out "$prog runs at priority $prio" "${prio}r" pidin -p "$prog"
 done
@@ -48,7 +48,7 @@ done
 echo "== security policy, enforced by the kernel"
 expect_out "leak_t may open the valve"         "probe valve: ok"     on -T leak_t    $F probe valve
 expect_out "weather_t may not open the valve"  "Operation not permitted"   on -T weather_t $F probe valve
-expect_out "zigbee_t may not open the valve"   "Operation not permitted"   on -T zigbee_t  $F probe valve
+expect_out "radio_t may not open the valve"   "Operation not permitted"   on -T radio_t  $F probe valve
 expect_out "voice_t may not open the valve"    "Operation not permitted"   on -T voice_t   $F probe valve
 expect_out "voice_t may open the lights"       "probe lights: ok"    on -T voice_t   $F probe lights
 expect_out "weather_t may not open the lights" "Operation not permitted"   on -T weather_t $F probe lights
@@ -82,18 +82,18 @@ $F insert voice
 expect "voice comes back when reseated" $F wait voice ok 15000
 
 echo "== crash, hang, spin"
-p0=$(field zigbee 5)
-$F fault zigbee crash > /dev/null
-n=60; while [ $n -gt 0 ] && [ "$(field zigbee 5)" = "$p0" ]; do sleep 0.25; n=$((n - 1)); done
-[ "$(field zigbee 5)" != "$p0" ] && ok "crashed zigbee gets a new process" || bad "zigbee pid unchanged"
-expect "crashed zigbee restarts" $F wait zigbee ok 15000
+p0=$(field radio 5)
+$F fault radio crash > /dev/null
+n=60; while [ $n -gt 0 ] && [ "$(field radio 5)" = "$p0" ]; do sleep 0.25; n=$((n - 1)); done
+[ "$(field radio 5)" != "$p0" ] && ok "crashed radio gets a new process" || bad "radio pid unchanged"
+expect "crashed radio restarts" $F wait radio ok 15000
 
-p0=$(field zigbee 5)
-$F fault zigbee hang > /dev/null
+p0=$(field radio 5)
+$F fault radio hang > /dev/null
 $F leak wet
-expect "pump runs while zigbee is hung" until_room '"pump":true'
-n=60; while [ $n -gt 0 ] && [ "$(field zigbee 5)" = "$p0" ]; do sleep 0.25; n=$((n - 1)); done
-[ "$(field zigbee 5)" != "$p0" ] && ok "hung zigbee killed and restarted" || bad "hang not noticed"
+expect "pump runs while radio is hung" until_room '"pump":true'
+n=60; while [ $n -gt 0 ] && [ "$(field radio 5)" = "$p0" ]; do sleep 0.25; n=$((n - 1)); done
+[ "$(field radio 5)" != "$p0" ] && ok "hung radio killed and restarted" || bad "hang not noticed"
 $F leak dry; until_room '"pump":false' 80
 
 p0=$(field weather 5)
@@ -118,18 +118,18 @@ $F leak dry; until_room '"pump":false' 80
 echo "== a fuse that keeps failing blows"
 i=0
 while [ $i -lt 6 ]; do
-    $F wait zigbee ok 15000 > /dev/null 2>&1 || break
-    $F fault zigbee crash > /dev/null
+    $F wait radio ok 15000 > /dev/null 2>&1 || break
+    $F fault radio crash > /dev/null
     sleep 0.5
-    [ "$(field zigbee 3)" = "blown" ] && break
+    [ "$(field radio 3)" = "blown" ] && break
     i=$((i + 1))
 done
-expect "zigbee fuse blows" $F wait zigbee blown 15000
+expect "radio fuse blows" $F wait radio blown 15000
 $F leak wet; expect "pump still runs with a blown fuse" until_room '"pump":true'
 $F leak dry; until_room '"pump":false' 80
-$F pull zigbee; $F wait zigbee out 5000 > /dev/null
-$F insert zigbee
-expect "reseated fuse starts again" $F wait zigbee ok 15000
+$F pull radio; $F wait radio out 5000 > /dev/null
+$F insert radio
+expect "reseated fuse starts again" $F wait radio ok 15000
 
 if [ -x "$B/fake-rpi-gpio" ]; then
     echo "== the GPIO server itself dies (emulated Pi)"
@@ -144,7 +144,7 @@ if [ -x "$B/fake-rpi-gpio" ]; then
     expect "pump still commanded after GPIO restart" until_room '"pump":true'
     $F leak dry
     expect "dry floor stops the pump again" until_room '"pump":false' 80
-    for f in valve leak lights voice zigbee weather; do
+    for f in valve leak lights voice radio weather; do
         expect "$f fuse still ok after GPIO restart" $F wait $f ok 15000
     done
 fi

@@ -56,5 +56,5 @@ allow valve_t self:ability {
 # mount_point ... /dev/house/leak;
 # mount_point ... /dev/house/lights;
 # mount_point ... /dev/house/voice;
-# mount_point ... /dev/house/zigbee;
+# mount_point ... /dev/house/radio;
 # mount_point ... /dev/house/weather;

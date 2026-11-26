@@ -24,13 +24,13 @@ Keep everything low-voltage. The fuse panel carries signals only; nothing connec
 | Leak fuse socket | 6 | in, pull-up | |
 | Lights fuse socket | 13 | in, pull-up | |
 | Voice fuse socket | 19 | in, pull-up | |
-| Zigbee fuse socket | 26 | in, pull-up | |
+| Radio fuse socket | 26 | in, pull-up | |
 | Weather fuse socket | 21 | in, pull-up | |
 | Valve pilot lamp | 17 | out | LED + 330 Ω to GND |
 | Leak pilot lamp | 27 | out | |
 | Lights pilot lamp | 22 | out | |
 | Voice pilot lamp | 23 | out | |
-| Zigbee pilot lamp | 24 | out | |
+| Radio pilot lamp | 24 | out | |
 | Weather pilot lamp | 25 | out | |
 | Leak probe | 16 | in, pull-up | low = wet |
 | Pump relay | 20 | out | high = pump on |

@@ -30,9 +30,11 @@ class House:
         # Unix socket paths are limited to ~104 bytes, so keep the root short.
         self.root = tempfile.mkdtemp(prefix="fb", dir="/tmp")
         self.env = dict(os.environ, FB_ROOT=self.root,
-                        FB_POLICY=os.path.join(ROOT, "policy", "fusebox.secpol"))
+                        FB_POLICY=os.path.join(ROOT, "policy", "fusebox.secpol"),
+                        FB_WEATHER_OFFLINE="1")
         self.log = open(os.path.join(self.root, "fuseboxd.out"), "w")
-        self.proc = subprocess.Popen([os.path.join(self.bindir, "fuseboxd")],
+        # --respawn, as the boot scripts run it: a watchdog restarts the panel.
+        self.proc = subprocess.Popen([os.path.join(self.bindir, "fuseboxd"), "--respawn"],
                                      env=self.env, stdout=self.log, stderr=subprocess.STDOUT)
 
     def ctl(self, *args, check=True):
@@ -97,12 +99,18 @@ def alive(pid):
         return True
 
 
-def leak_rule_works(h):
-    """Wet the floor: the pump must run. Dry it: the pump must stop."""
-    h.ctl("leak", "wet")
-    until(lambda: h.room()["pump"], 3, "pump on while wet")
+def water_back_on(h):
+    """Dry the floor and turn the water back on, the way a person would."""
     h.ctl("leak", "dry")
-    until(lambda: not h.room()["pump"], 6, "pump off after the floor stays dry")
+    until(lambda: h.ctl("reopen", check=False).returncode == 0, 3, "reopen accepted once dry")
+    until(lambda: not h.room()["shutoff"], 3, "water back on")
+
+
+def leak_rule_works(h):
+    """Wet the floor: the water must shut off. Dry it and reopen: back on."""
+    h.ctl("leak", "wet")
+    until(lambda: h.room()["shutoff"], 3, "water shut off while wet")
+    water_back_on(h)
 
 
 def all_ok(h):
@@ -114,7 +122,7 @@ def all_ok(h):
 def t_boot(h):
     until(lambda: all_ok(h), 8, "every fuse ok")
     s = h.status()
-    assert s["room"] == {"wet": False, "pump": False, "lamp": False}, s["room"]
+    assert s["room"] == {"wet": False, "shutoff": False, "lamp": False}, s["room"]
     for f in s["fuses"]:
         assert f["led"], f"{f['name']} lamp dark while ok"
         assert alive(f["pid"]), f
@@ -124,6 +132,19 @@ def t_leak_rule(h):
     leak_rule_works(h)
     q = h.query("leak")
     assert q["valve_ok"] and q["checks"] > 0, q
+
+
+def t_water_stays_off_until_a_person_reopens(h):
+    h.ctl("leak", "wet")
+    until(lambda: h.room()["shutoff"], 3, "water shut off")
+    r = h.ctl("reopen", check=False)
+    assert r.returncode != 0 and "still wet" in r.stdout, r.stdout
+    h.ctl("leak", "dry")
+    time.sleep(1.5)
+    assert h.room()["shutoff"], "water came back on by itself after the floor dried"
+    assert h.ctl("reopen").returncode == 0
+    until(lambda: not h.room()["shutoff"], 3, "water back on after reopen")
+    assert "water turned back on from the panel" in h.events()
 
 
 def t_voice_lamp(h):
@@ -152,63 +173,67 @@ def t_pull_voice(h):
 
 
 def t_crash_restarts(h):
-    before = h.fuse("zigbee")
-    h.ctl("fault", "zigbee", "crash")
-    until(lambda: h.fuse("zigbee")["restarts"] == before["restarts"] + 1, 5, "zigbee restart counted")
-    h.wait_state("zigbee", "ok", 8000)
-    after = h.fuse("zigbee")
+    before = h.fuse("radio")
+    h.ctl("fault", "radio", "crash")
+    until(lambda: h.fuse("radio")["restarts"] == before["restarts"] + 1, 5, "radio restart counted")
+    h.wait_state("radio", "ok", 8000)
+    after = h.fuse("radio")
     assert after["pid"] != before["pid"], "same pid after a crash"
-    assert "zigbee: crashed (signal" in h.events()
+    assert "radio: crashed (signal" in h.events()
 
 
 def t_hang_detected_while_leak_works(h):
-    before = h.fuse("zigbee")
-    h.ctl("fault", "zigbee", "hang")
-    h.ctl("leak", "wet")                        # water arrives while zigbee is wedged
-    until(lambda: h.room()["pump"], 3, "pump on during a hung integration")
-    until(lambda: h.fuse("zigbee")["restarts"] > before["restarts"], 6, "hang noticed")
-    assert "zigbee: hung, heartbeat unanswered" in h.events()
+    before = h.fuse("radio")
+    h.ctl("fault", "radio", "hang")
+    h.ctl("leak", "wet")                        # water arrives while radio is wedged
+    until(lambda: h.room()["shutoff"], 3, "water off during a hung integration")
+    until(lambda: h.fuse("radio")["restarts"] > before["restarts"], 6, "hang noticed")
+    assert "radio: hung, heartbeat unanswered" in h.events()
     until(lambda: not alive(before["pid"]), 3, "hung process killed")
-    h.wait_state("zigbee", "ok", 8000)
-    h.ctl("leak", "dry")
-    until(lambda: not h.room()["pump"], 6, "pump off")
+    h.wait_state("radio", "ok", 8000)
+    water_back_on(h)
 
 
 def t_spin_detected_while_leak_works(h):
     before = h.fuse("weather")
     h.ctl("fault", "weather", "spin")
     h.ctl("leak", "wet")
-    until(lambda: h.room()["pump"], 3, "pump on while weather burns every core")
+    until(lambda: h.room()["shutoff"], 3, "water off while weather burns every core")
     until(lambda: h.fuse("weather")["restarts"] > before["restarts"], 6, "spinner killed")
     until(lambda: not alive(before["pid"]), 3, "spinner gone")
     h.wait_state("weather", "ok", 8000)
-    h.ctl("leak", "dry")
-    until(lambda: not h.room()["pump"], 6, "pump off")
+    water_back_on(h)
 
 
 def t_valve_driver_crash(h):
     h.ctl("leak", "wet")
-    until(lambda: h.room()["pump"], 3, "pump on")
+    until(lambda: h.room()["shutoff"], 3, "water off")
     before = h.fuse("valve")
     os.kill(before["pid"], signal.SIGKILL)       # the driver dies under load
     until(lambda: h.fuse("valve")["pid"] not in (0, before["pid"]), 5, "valve driver restarted")
     h.wait_state("valve", "ok", 8000)
-    # A fresh driver starts with the pump off; the leak rule turns it back on.
-    until(lambda: h.room()["pump"], 3, "pump re-commanded after the driver restart")
+    # The relay keeps its position, and the leak rule keeps commanding it shut.
+    until(lambda: h.room()["shutoff"], 3, "water still off after the driver restart")
     leak_pid = h.fuse("leak")["pid"]
     assert alive(leak_pid) and h.fuse("leak")["restarts"] == 0, "leak rule restarted with the driver"
-    h.ctl("leak", "dry")
-    until(lambda: not h.room()["pump"], 6, "pump off")
+    water_back_on(h)
 
 
 def t_policy_keeps_weather_off_the_valve(h):
-    until(lambda: h.query("weather")["valve_attempts"] >= 1, 12, "weather to try the valve")
+    h.ctl("leak", "wet")                         # water off, so "on" would be a real harm
+    until(lambda: h.room()["shutoff"], 3, "water shut off")
+    h.ctl("fault", "weather", "rogue")
+    until(lambda: h.query("weather")["valve_attempts"] >= 2, 12, "weather to try the valve")
     q = h.query("weather")
     assert q["succeeded"] == 0, q
     assert q["denied"] == q["valve_attempts"], q
-    r = h.ctl("say", "run the pump", check=False)
+    r = h.ctl("say", "turn the water on", check=False)
     assert r.returncode != 0 and "Operation not permitted" in r.stdout, r.stdout
-    assert not h.room()["pump"]
+    assert h.room()["shutoff"], "something turned the water back on"
+    # Rogue weather restarts clean; the fuse is not blamed for being refused.
+    h.ctl("fault", "weather", "crash")
+    h.wait_state("weather", "ok", 8000)
+    water_back_on(h)
 
 
 def t_policy_refuses_raw_callers(h):
@@ -241,21 +266,45 @@ def t_policy_refuses_raw_callers(h):
 def t_blow_and_reseat(h):
     # Failures earlier in the same window count too, so crash until it blows.
     for n in range(6):
-        h.wait_state("zigbee", "ok", 10000)
-        h.ctl("fault", "zigbee", "crash")
-        until(lambda: h.fuse("zigbee")["state"] in ("restarting", "blown"), 5, "zigbee down")
-        if h.fuse("zigbee")["state"] == "blown":
+        h.wait_state("radio", "ok", 10000)
+        h.ctl("fault", "radio", "crash")
+        until(lambda: h.fuse("radio")["state"] in ("restarting", "blown"), 5, "radio down")
+        if h.fuse("radio")["state"] == "blown":
             break
-    h.wait_state("zigbee", "blown", 10000)
+    h.wait_state("radio", "blown", 10000)
     time.sleep(1.5)
-    f = h.fuse("zigbee")
+    f = h.fuse("radio")
     assert f["state"] == "blown" and f["pid"] == 0, f
     assert "blown after 5 failures" in h.events()
     leak_rule_works(h)
-    h.ctl("pull", "zigbee")
-    h.wait_state("zigbee", "out", 5000)
-    h.ctl("insert", "zigbee")
-    h.wait_state("zigbee", "ok", 8000)
+    h.ctl("pull", "radio")
+    h.wait_state("radio", "out", 5000)
+    h.ctl("insert", "radio")
+    h.wait_state("radio", "ok", 8000)
+
+
+def t_panel_dies_house_keeps_running(h):
+    until(lambda: all_ok(h), 10, "every fuse ok")
+    s = h.status()
+    panel = s["panel_pid"]
+    pids = {f["name"]: f["pid"] for f in s["fuses"]}
+    os.kill(panel, signal.SIGKILL)              # the supervisor itself dies
+    h.ctl("leak", "wet")                        # and water arrives before it is back
+    shut = False
+    for _ in range(40):
+        r = subprocess.run(["cat", os.path.join(h.root, "sim", "pins")], capture_output=True, text=True)
+        if r.stdout[20:21] == "1":              # the valve relay pin, read straight off the room
+            shut = True
+            break
+        time.sleep(0.1)
+    assert shut, "leak rule did not shut the water off while the panel was down"
+    until(lambda: h.status()["panel_pid"] != panel, 8, "panel restarted by the watchdog")
+    until(lambda: all_ok(h), 10, "every fuse ok after the panel restart")
+    after = {f["name"]: f["pid"] for f in h.status()["fuses"]}
+    assert after == pids, f"fuses restarted instead of adopted: {pids} -> {after}"
+    assert "adopted after a panel restart" in h.events()
+    assert h.room()["shutoff"], "water came back on across the panel restart"
+    water_back_on(h)
 
 
 def t_shutdown_takes_everyone(h):
@@ -267,10 +316,11 @@ def t_shutdown_takes_everyone(h):
 
 
 TESTS = [
-    t_boot, t_leak_rule, t_voice_lamp, t_pull_voice, t_crash_restarts,
+    t_boot, t_leak_rule, t_water_stays_off_until_a_person_reopens, t_voice_lamp, t_pull_voice, t_crash_restarts,
     t_hang_detected_while_leak_works, t_spin_detected_while_leak_works,
     t_valve_driver_crash, t_policy_keeps_weather_off_the_valve,
-    t_policy_refuses_raw_callers, t_blow_and_reseat, t_shutdown_takes_everyone,
+    t_policy_refuses_raw_callers, t_blow_and_reseat, t_panel_dies_house_keeps_running,
+    t_shutdown_takes_everyone,
 ]
 
 

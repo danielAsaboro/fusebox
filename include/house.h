@@ -9,7 +9,7 @@
 /* BCM GPIO numbers on the Pi 5 40-pin header. */
 enum {
     PIN_LEAK_SENSOR = 16, /* input, pulled up; low = water on the probe */
-    PIN_PUMP_RELAY  = 20, /* output; high = pump running */
+    PIN_VALVE_RELAY = 20, /* output; high = shut-off valve closed (water off) */
     PIN_LAMP_RELAY  = 12, /* output; high = lamp on */
 };
 
@@ -30,9 +30,16 @@ typedef struct fuse_def {
     int         led_pin;  /* lamp behind the fuse window */
 } fuse_def;
 
-#define HOUSE_FUSES 6
+#define HOUSE_MAX 8
 
-extern const fuse_def house_fuses[HOUSE_FUSES];
+/* The fuses, from $FB_HOUSE (house.conf) or the built-in table, loaded on
+ * first use. A bad house.conf stops the process with a message. */
+extern fuse_def house_fuses[HOUSE_MAX];
+int house_size(void);
+#define HOUSE_FUSES house_size()
+
+/* Parse house.conf text into out[]. Returns the fuse count, or -1 with err set. */
+int house_parse(const char *text, fuse_def *out, char err[128]);
 
 const fuse_def *house_find(const char *name);
 const fuse_def *house_find_type(const char *type);

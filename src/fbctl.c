@@ -4,8 +4,9 @@
  *   fbctl status [--json]          every fuse, and the room
  *   fbctl events                   what the panel has seen
  *   fbctl say "lights off"         speak to the voice fuse
+ *   fbctl reopen                   turn the water back on after a leak
  *   fbctl query <fuse>             one fuse's own status line
- *   fbctl fault <fuse> crash|hang|spin
+ *   fbctl fault <fuse> crash|hang|spin   (weather also: rogue)
  *   fbctl wait <fuse> <state> [ms] block until a fuse reaches a state
  *   fbctl probe <server>           open /dev/house/<server> and ping it
  *
@@ -14,9 +15,12 @@
  *   fbctl leak wet | dry
  */
 #include <errno.h>
+#include <libgen.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include "fb.h"
 #include "house.h"
 #include "common/fbproc.h"
@@ -128,17 +132,25 @@ static int cmd_pin(int pin, int value, const char *what)
 static void usage(void)
 {
     fprintf(stderr,
-        "usage: fbctl status [--json] | events | say PHRASE | query FUSE\n"
-        "             fault FUSE crash|hang|spin | wait FUSE STATE [MS] | probe SERVER\n"
+        "usage: fbctl status [--json] | events | say PHRASE | query FUSE | reopen\n"
+        "             fault FUSE crash|hang|spin|rogue | wait FUSE STATE [MS] | probe SERVER\n"
 #ifdef FB_SIM_ROOM
         "             pull FUSE | insert FUSE | leak wet|dry\n"
 #endif
-        "fuses: valve leak lights voice zigbee weather\n");
+        "fuses: valve leak lights voice radio weather\n");
 }
 
 int main(int argc, char **argv)
 {
     if (argc < 2) { usage(); return 2; }
+    if (!getenv("FB_HOUSE")) {
+        /* The same house.conf fuseboxd reads: the one next to the binaries. */
+        char self[PATH_MAX], conf[PATH_MAX];
+        if (realpath(argv[0], self)) {
+            snprintf(conf, sizeof conf, "%s/house.conf", dirname(self));
+            if (access(conf, R_OK) == 0) setenv("FB_HOUSE", conf, 1);
+        }
+    }
     const char *cmd = argv[1];
     fb_body rep;
 
@@ -156,6 +168,11 @@ int main(int argc, char **argv)
             if (i + 1 < argc) strcat(phrase, " ");
         }
         if (call("voice", FB_OP_SAY, phrase, &rep, 1500) != 0) return 1;
+        printf("%s\n", rep.data);
+        return rep.status ? 1 : 0;
+    }
+    if (!strcmp(cmd, "reopen") && argc == 2) {
+        if (call("panel", FB_OP_PANEL_REOPEN, NULL, &rep, 1500) != 0) return 1;
         printf("%s\n", rep.data);
         return rep.status ? 1 : 0;
     }

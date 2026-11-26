@@ -31,7 +31,7 @@
 /proc/boot/fb-leak    = build/qnx-aarch64le/bin/fb-leak
 /proc/boot/fb-lights  = build/qnx-aarch64le/bin/fb-lights
 /proc/boot/fb-voice   = build/qnx-aarch64le/bin/fb-voice
-/proc/boot/fb-zigbee  = build/qnx-aarch64le/bin/fb-zigbee
+/proc/boot/fb-radio  = build/qnx-aarch64le/bin/fb-radio
 /proc/boot/fb-weather = build/qnx-aarch64le/bin/fb-weather
 
 libsecpol.so

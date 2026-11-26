@@ -46,6 +46,7 @@ typedef struct slot {
     const fuse_def *def;
     fuse_sm         sm;
     pid_t           pid;
+    bool            adopted;         /* started by an earlier fuseboxd; not our child */
     bool            exited;
     int             exit_signal, exit_code;
     int64_t         stop_deadline;
@@ -57,7 +58,7 @@ typedef struct slot {
     int64_t         unanswered_since;
 } slot;
 
-static slot            g_slots[HOUSE_FUSES];
+static slot            g_slots[HOUSE_MAX];
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static char            g_events[EVENTS][160];
 static int             g_event_head, g_event_count;
@@ -186,6 +187,82 @@ static pid_t spawn_fuse(const fuse_def *d)
     return pid;
 }
 
+/* ---------------------------------------------------------------- restart */
+
+/*
+ * The panel can die too. Its fuses don't: they keep serving, and the leak
+ * rule keeps the valve. fuses.pid lists who runs behind each fuse, so the
+ * next fuseboxd (the boot script restarts it) takes them over instead of
+ * starting a second copy of the house.
+ */
+static void pidfile_path(char *out, size_t n)
+{
+    snprintf(out, n, "%s/fuses.pid", g_logdir);
+}
+
+static void pidfile_write(void)
+{
+    char path[PATH_MAX], tmp[PATH_MAX];
+    pidfile_path(path, sizeof path);
+    snprintf(tmp, sizeof tmp, "%s.new", path);
+    FILE *f = fopen(tmp, "w");
+    if (!f) return;
+    pthread_mutex_lock(&g_mu);
+    for (int i = 0; i < HOUSE_FUSES; i++)
+        if (g_slots[i].pid > 0) fprintf(f, "%s %d\n", g_slots[i].def->name, (int)g_slots[i].pid);
+    pthread_mutex_unlock(&g_mu);
+    fclose(f);
+    rename(tmp, path);
+}
+
+/* Is pid still the program behind this fuse (and not a reused pid)? */
+static bool is_our_fuse(pid_t pid, const fuse_def *d)
+{
+    if (pid <= 0 || kill(pid, 0) != 0) return false;
+    char path[PATH_MAX], buf[PATH_MAX] = "";
+#ifdef __QNXNTO__
+    snprintf(path, sizeof path, "/proc/%d/exefile", (int)pid);
+#else
+    type_file(pid, path, sizeof path);
+#endif
+    FILE *f = fopen(path, "r");
+    if (!f) return false;
+    size_t n = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[n] = '\0';
+    buf[strcspn(buf, "\n")] = '\0';
+#ifdef __QNXNTO__
+    const char *base = strrchr(buf, '/');
+    return strcmp(base ? base + 1 : buf, d->program) == 0;
+#else
+    return strcmp(buf, d->type) == 0;
+#endif
+}
+
+static void adopt_survivors(int64_t now)
+{
+    char path[PATH_MAX];
+    pidfile_path(path, sizeof path);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    char name[64];
+    int pid;
+    while (fscanf(f, "%63s %d", name, &pid) == 2) {
+        for (int i = 0; i < HOUSE_FUSES; i++) {
+            slot *s = &g_slots[i];
+            if (strcmp(s->def->name, name) || !is_our_fuse(pid, s->def)) continue;
+            pthread_mutex_lock(&g_mu);
+            s->pid = pid;
+            s->adopted = true;
+            fuse_adopt(&s->sm, &fuse_default_params, now);
+            pthread_mutex_unlock(&g_mu);
+            event(s->def->name, s->sm.event);
+            s->sm.event[0] = '\0';
+        }
+    }
+    fclose(f);
+}
+
 /* ---------------------------------------------------------------- heartbeats */
 
 static void *heartbeat(void *arg)
@@ -239,6 +316,19 @@ static void *heartbeat(void *arg)
 
 static void reap(void)
 {
+    /* Adopted fuses aren't our children: waitpid never reports them. */
+    pthread_mutex_lock(&g_mu);
+    for (int i = 0; i < HOUSE_FUSES; i++) {
+        slot *s = &g_slots[i];
+        if (s->adopted && s->pid > 0 && kill(s->pid, 0) != 0 && errno == ESRCH) {
+            s->pid = 0;
+            s->adopted = false;
+            s->exited = true;
+            s->exit_signal = 0;
+            s->exit_code = -1;
+        }
+    }
+    pthread_mutex_unlock(&g_mu);
     for (;;) {
         int st;
         pid_t pid = waitpid(-1, &st, WNOHANG);
@@ -297,6 +387,7 @@ static void tick(int64_t now)
             pid_t np = spawn_fuse(s->def);
             pthread_mutex_lock(&g_mu);
             s->pid = np > 0 ? np : 0;
+            s->adopted = false;
             if (np <= 0) s->exited = true; /* counts as a failure next tick */
             pthread_mutex_unlock(&g_mu);
             break;
@@ -322,6 +413,13 @@ static void tick(int64_t now)
 
         gpio_write(s->def->led_pin, fuse_led(&s->sm, now));
     }
+
+    /* Keep fuses.pid in step with who runs behind each fuse. */
+    static pid_t written[HOUSE_MAX];
+    bool changed = false;
+    for (int i = 0; i < HOUSE_FUSES; i++)
+        if (written[i] != g_slots[i].pid) { written[i] = g_slots[i].pid; changed = true; }
+    if (changed) pidfile_write();
 }
 
 /* ---------------------------------------------------------------- the panel */
@@ -352,7 +450,7 @@ static void panel(const fb_body *req, fb_body *rep, const fb_client *who, void *
     case FB_OP_PANEL_STATUS: {
         char *p = rep->data, *end = rep->data + sizeof rep->data;
         int64_t now = fb_now_ms();
-        p += snprintf(p, (size_t)(end - p), "{\"fuses\":[");
+        p += snprintf(p, (size_t)(end - p), "{\"panel_pid\":%d,\"fuses\":[", (int)getpid());
         pthread_mutex_lock(&g_mu);
         for (int i = 0; i < HOUSE_FUSES && p < end; i++) {
             slot *s = &g_slots[i];
@@ -370,11 +468,11 @@ static void panel(const fb_body *req, fb_body *rep, const fb_client *who, void *
         pthread_mutex_unlock(&g_mu);
         if (p < end) {
             int wet = gpio_read(PIN_LEAK_SENSOR) == 0;
-            int pump = gpio_read(PIN_PUMP_RELAY) == 1;
+            int shut = gpio_read(PIN_VALVE_RELAY) == 1;
             int lamp = gpio_read(PIN_LAMP_RELAY) == 1;
             p += snprintf(p, (size_t)(end - p),
-                "],\"room\":{\"wet\":%s,\"pump\":%s,\"lamp\":%s}}",
-                wet ? "true" : "false", pump ? "true" : "false", lamp ? "true" : "false");
+                "],\"room\":{\"wet\":%s,\"shutoff\":%s,\"lamp\":%s}}",
+                wet ? "true" : "false", shut ? "true" : "false", lamp ? "true" : "false");
         }
         rep->len = (uint32_t)strnlen(rep->data, sizeof rep->data);
         return;
@@ -412,6 +510,19 @@ static void panel(const fb_body *req, fb_body *rep, const fb_client *who, void *
         return;
     }
 
+    case FB_OP_PANEL_REOPEN: {
+        fb_body r;
+        if (forward("leak", FB_OP_REOPEN, NULL, &r) != 0) {
+            rep->status = errno;
+            fb_body_text(rep, "leak rule unreachable: %s", strerror(errno));
+            return;
+        }
+        rep->status = r.status;
+        fb_body_text(rep, "%s", r.data);
+        if (r.status == 0) event("leak", "water turned back on from the panel");
+        return;
+    }
+
     default:
         rep->status = ENOSYS;
     }
@@ -424,8 +535,48 @@ static void on_signal(int sig) { (void)sig; g_quit = 1; }
 static void usage(void)
 {
     fprintf(stderr,
-        "usage: fuseboxd [--keep-room] [--bin DIR] [--log DIR]\n"
-        "  --keep-room  host only: keep $FB_ROOT/sim/pins instead of resetting it\n");
+        "usage: fuseboxd [--respawn] [--keep-room] [--bin DIR] [--log DIR]\n"
+        "  --respawn    stay as a small watchdog that restarts the panel if it dies\n"
+        "  --keep-room  simulated room only: keep the pins instead of resetting them\n");
+}
+
+/*
+ * --respawn: this process only restarts the panel. It does nothing else,
+ * so there is nothing in it to crash. A restarted panel adopts the fuses
+ * that kept running (see adopt_survivors) and keeps the room as it was.
+ */
+static volatile pid_t g_panel_pid;
+static void forward_term(int sig) { g_quit = 1; if (g_panel_pid > 0) kill(g_panel_pid, sig); }
+
+static int respawn_loop(const char *self, int argc, char **argv)
+{
+    char **args = calloc((size_t)argc + 2, sizeof *args);
+    int n = 0;
+    args[n++] = (char *)self;
+    for (int i = 1; i < argc; i++)
+        if (strcmp(argv[i], "--respawn") && strcmp(argv[i], "--keep-room")) args[n++] = argv[i];
+    int first_keep = n;
+    args[n] = NULL;
+    for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--keep-room")) { args[n++] = "--keep-room"; args[n] = NULL; break; }
+
+    struct sigaction sa = { .sa_handler = forward_term };
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGINT, &sa, NULL);
+    for (int runs = 0; !g_quit; runs++) {
+        if (runs == 1 && n == first_keep) { args[n++] = "--keep-room"; args[n] = NULL; }
+        pid_t pid;
+        if (posix_spawn(&pid, self, NULL, NULL, args, environ) != 0) { perror("fuseboxd: respawn"); sleep(1); continue; }
+        g_panel_pid = pid;
+        int st;
+        while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+        g_panel_pid = 0;
+        if (g_quit) break;
+        fprintf(stderr, "fuseboxd: panel ended (%s %d); restarting it\n",
+                WIFSIGNALED(st) ? "signal" : "code", WIFSIGNALED(st) ? WTERMSIG(st) : WEXITSTATUS(st));
+        sleep(1);
+    }
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -437,12 +588,23 @@ int main(int argc, char **argv)
     snprintf(g_bindir, sizeof g_bindir, "%s", dirname(self));
     g_logdir[0] = '\0';
 
+    for (int i = 1; i < argc; i++)
+        if (!strcmp(argv[i], "--respawn")) return respawn_loop(self, argc, argv);
+
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--keep-room")) keep_room = 1;
         else if (!strcmp(argv[i], "--bin") && i + 1 < argc) snprintf(g_bindir, sizeof g_bindir, "%s", argv[++i]);
         else if (!strcmp(argv[i], "--log") && i + 1 < argc) snprintf(g_logdir, sizeof g_logdir, "%s", argv[++i]);
         else { usage(); return 2; }
     }
+
+    if (!getenv("FB_HOUSE")) {
+        char conf[PATH_MAX];
+        snprintf(conf, sizeof conf, "%s/house.conf", g_bindir);
+        if (access(conf, R_OK) == 0) setenv("FB_HOUSE", conf, 1);
+    }
+    printf("fuseboxd: %d fuses from %s\n", HOUSE_FUSES,
+           getenv("FB_HOUSE") ? getenv("FB_HOUSE") : "the built-in table");
 
 #ifdef __QNXNTO__
     if (!g_logdir[0]) snprintf(g_logdir, sizeof g_logdir, "/tmp/fusebox");
@@ -502,6 +664,7 @@ int main(int argc, char **argv)
         pthread_detach(t);
     }
     event("panel", "up");
+    adopt_survivors(fb_now_ms());
 
     while (!g_quit) {
         tick(fb_now_ms());
@@ -515,5 +678,8 @@ int main(int argc, char **argv)
     for (int i = 0; i < HOUSE_FUSES; i++)
         if (g_slots[i].pid > 0) kill(g_slots[i].pid, SIGKILL);
     reap();
+    char pf[PATH_MAX];
+    pidfile_path(pf, sizeof pf);
+    unlink(pf);
     return 0;
 }

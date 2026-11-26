@@ -21,7 +21,10 @@ enum fb_op {
 
     /* fb-valve (driver) */
     FB_OP_READ_LEAK = 20,/* reply arg = 1 when the floor is wet */
-    FB_OP_SET_PUMP,      /* arg = 0 | 1 */
+    FB_OP_SET_VALVE,     /* arg = 1: shut the water off, 0: open it */
+
+    /* fb-leak (rule) */
+    FB_OP_REOPEN = 25,   /* a person turns the water back on; refused while wet */
 
     /* fb-lights (driver) */
     FB_OP_SET_LAMP = 30, /* arg = 0 | 1 */
@@ -34,6 +37,7 @@ enum fb_op {
     FB_OP_PANEL_EVENTS,      /* reply data = recent events, one per line */
     FB_OP_PANEL_FAULT,       /* data = "<fuse> <mode>"; forwarded as FB_OP_FAULT */
     FB_OP_PANEL_QUERY,       /* data = "<fuse>"; forwarded as FB_OP_STATUS */
+    FB_OP_PANEL_REOPEN,      /* forwarded to the leak rule as FB_OP_REOPEN */
 };
 
 typedef struct fb_body {

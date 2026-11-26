@@ -40,7 +40,7 @@ const fbctl = (...a) =>
     execFile(join(bin, "fbctl"), a, { env, timeout: 5000 }, (err, stdout, stderr) =>
       ok({ code: err ? err.code ?? 1 : 0, out: stdout.trim(), err: stderr.trim() })));
 
-const FUSES = ["valve", "leak", "lights", "voice", "zigbee", "weather"];
+const FUSES = ["valve", "leak", "lights", "voice", "radio", "weather"];
 const allowed = (a) => {
   const [cmd, x, y] = a;
   if ((cmd === "pull" || cmd === "insert") && FUSES.includes(x) && a.length === 2) return true;

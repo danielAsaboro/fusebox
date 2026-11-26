@@ -1,5 +1,5 @@
 /*
- * fb-zigbee: the radio integration. This build simulates the radio: a
+ * fb-radio: the radio integration. This build simulates the radio: a
  * hallway door contact and a temperature sensor reporting every couple of
  * seconds. It exists to be the fragile part people complain about (a
  * dongle unplugged, a stack that wedges) and to show that when it dies or
@@ -30,8 +30,8 @@ static void handle(const fb_body *req, fb_body *rep, const fb_client *who, void 
 
 int main(void)
 {
-    fbproc_init("zigbee");
-    if (fb_serve_thread("zigbee", handle, NULL) != 0) { perror("zigbee: serve"); return 1; }
+    fbproc_init("radio");
+    if (fb_serve_thread("radio", handle, NULL) != 0) { perror("radio: serve"); return 1; }
     srand((unsigned)fb_now_ms());
     fb_log("radio up (simulated)");
     for (;;) {
