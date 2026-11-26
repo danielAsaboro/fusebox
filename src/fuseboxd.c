@@ -566,7 +566,8 @@ static int respawn_loop(const char *self, int argc, char **argv)
     for (int runs = 0; !g_quit; runs++) {
         if (runs == 1 && n == first_keep) { args[n++] = "--keep-room"; args[n] = NULL; }
         pid_t pid;
-        if (posix_spawn(&pid, self, NULL, NULL, args, environ) != 0) { perror("fuseboxd: respawn"); sleep(1); continue; }
+        int rc = posix_spawn(&pid, self, NULL, NULL, args, environ);
+        if (rc != 0) { fprintf(stderr, "fuseboxd: respawn %s: %s\n", self, strerror(rc)); sleep(1); continue; }
         g_panel_pid = pid;
         int st;
         while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
@@ -585,7 +586,9 @@ int main(int argc, char **argv)
     int keep_room = 0;
     char self[PATH_MAX];
     if (!realpath(argv[0], self)) snprintf(self, sizeof self, "%s", argv[0]);
-    snprintf(g_bindir, sizeof g_bindir, "%s", dirname(self));
+    char selfdir[PATH_MAX];
+    snprintf(selfdir, sizeof selfdir, "%s", self);   /* dirname() may rewrite its argument (QNX does) */
+    snprintf(g_bindir, sizeof g_bindir, "%s", dirname(selfdir));
     g_logdir[0] = '\0';
 
     for (int i = 1; i < argc; i++)

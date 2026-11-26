@@ -105,6 +105,7 @@ def main():
     ap.add_argument("--arch", default="x86_64", choices=["x86_64", "aarch64le"])
     ap.add_argument("--boot-timeout", type=int, default=600)
     ap.add_argument("--log", default=None)
+    ap.add_argument("--timeout", type=int, default=600, help="seconds allowed per --cmd")
     args = ap.parse_args()
 
     log = args.log or os.path.join(args.vm, "output", "console.log")
@@ -117,7 +118,7 @@ def main():
         print("== QNX shell up")
         for line in args.cmd:
             print(f"$ {line}")
-            rc, out = c.run(line)
+            rc, out = c.run(line, args.timeout)
             print(out)
             print(f"[rc={rc}]")
             if rc != 0:
